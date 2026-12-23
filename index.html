@@ -62,7 +62,9 @@
 
 <body>
   <div class="contenedor">
+
     <h2>Escáner QR GMAO</h2>
+
     <p>Coloca el código QR delante de la cámara.</p>
 
     <div id="lectorQR"></div>
@@ -75,91 +77,212 @@
       Volver a la GMAO
     </button>
 
-    <div id="estado">Esperando para iniciar la cámara.</div>
+    <div id="estado">
+      Preparando cámara...
+    </div>
+
   </div>
 
   <script>
+
     let escaner = null;
     let procesando = false;
 
     const estado = document.getElementById('estado');
     const btnIniciar = document.getElementById('btnIniciar');
 
+    // ==========================================
+    // INICIAR CÁMARA
+    // ==========================================
+
     async function iniciarEscaner() {
+
       if (escaner || procesando) return;
 
+      if (typeof Html5Qrcode === 'undefined') {
+        estado.textContent =
+          'No se ha podido cargar el lector QR. Comprueba internet.';
+        return;
+      }
+
       try {
+
         estado.textContent = 'Solicitando acceso a la cámara...';
+
         btnIniciar.disabled = true;
 
-        escaner = new Html5Qrcode('lectorQR');
+        escaner = new Html5Qrcode('lectorQR', {
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.QR_CODE
+          ],
+          verbose: false
+        });
 
         await escaner.start(
+
           { facingMode: 'environment' },
+
           {
-            fps: 10,
-            qrbox: { width: 250, height: 250 }
+            fps: 15,
+
+            // Zona de lectura adaptable al tamaño de pantalla.
+            qrbox: (ancho, alto) => {
+
+              const lado = Math.floor(
+                Math.min(ancho, alto) * 0.85
+              );
+
+              return {
+                width: lado,
+                height: lado
+              };
+
+            },
+
+            disableFlip: false
           },
+
           codigo => enviarCodigo(codigo),
-          () => {}
+
+          errorLectura => {}
+
         );
 
-        estado.textContent = 'Cámara activa. Escanea un código QR.';
+        btnIniciar.style.display = 'none';
+
+        estado.textContent =
+          'Cámara activa. Enfoca el código QR.';
+
       } catch (error) {
+
+        if (escaner) {
+          try {
+            escaner.clear();
+          } catch (e) {}
+        }
+
         escaner = null;
+
         btnIniciar.disabled = false;
+        btnIniciar.style.display = 'inline-block';
+
         estado.textContent =
           'No se pudo iniciar la cámara: ' + error;
+
       }
     }
+
+
+    // ==========================================
+    // DETENER CÁMARA
+    // ==========================================
+
+    async function detenerCamara() {
+
+      if (!escaner) return;
+
+      try {
+
+        if (escaner.isScanning) {
+          await escaner.stop();
+        }
+
+        escaner.clear();
+
+      } catch (error) {
+
+        console.error('Error al detener cámara:', error);
+
+      }
+
+      escaner = null;
+
+    }
+
+
+    // ==========================================
+    // ENVIAR CÓDIGO QR A LA GMAO
+    // ==========================================
 
     async function enviarCodigo(codigo) {
+
       if (procesando) return;
+
       procesando = true;
 
-      estado.textContent = 'Código detectado. Enviando a la GMAO...';
+      estado.textContent =
+        'Código detectado. Enviando a la GMAO...';
 
-      try {
-        if (escaner) {
-          await escaner.stop();
-          escaner.clear();
-          escaner = null;
-        }
+      await detenerCamara();
 
-        if (window.opener && !window.opener.closed) {
-          window.opener.postMessage({
-            type: 'GMAO_QR',
-            code: codigo
-          }, '*');
+      if (window.opener && !window.opener.closed) {
 
-          estado.textContent = 'Código enviado. Cerrando lector...';
+        window.opener.postMessage({
 
-          setTimeout(() => window.close(), 700);
-        } else {
-          estado.textContent =
-            'No se ha encontrado la ventana de la GMAO. ' +
-            'Abre este lector desde el botón de la aplicación.';
-          procesando = false;
-          btnIniciar.disabled = false;
-        }
-      } catch (error) {
-        estado.textContent = 'Error al enviar el código: ' + error;
+          type: 'GMAO_QR',
+          code: codigo
+
+        }, '*');
+
+        estado.textContent =
+          'Código enviado correctamente. Volviendo a la GMAO...';
+
+        setTimeout(() => {
+          window.close();
+        }, 500);
+
+      } else {
+
+        estado.textContent =
+          'No se encuentra la ventana de la GMAO. ' +
+          'Abre el lector desde el botón de la aplicación.';
+
         procesando = false;
+
         btnIniciar.disabled = false;
+        btnIniciar.style.display = 'inline-block';
+
       }
+
     }
+
+
+    // ==========================================
+    // VOLVER A LA GMAO
+    // ==========================================
 
     async function cerrarLector() {
-      try {
-        if (escaner) {
-          await escaner.stop();
-          escaner.clear();
-          escaner = null;
-        }
-      } catch (error) {}
+
+      estado.textContent = 'Cerrando lector...';
+
+      await detenerCamara();
+
+      if (window.opener && !window.opener.closed) {
+
+        window.opener.postMessage({
+
+          type: 'GMAO_QR_CANCEL'
+
+        }, '*');
+
+      }
 
       window.close();
+
     }
+
+
+    // ==========================================
+    // ACTIVACIÓN AUTOMÁTICA AL ABRIR LA PÁGINA
+    // ==========================================
+
+    window.addEventListener('load', function() {
+
+      iniciarEscaner();
+
+    });
+
   </script>
+
 </body>
 </html>
