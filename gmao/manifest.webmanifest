@@ -1,0 +1,19 @@
+
+{
+  "name": "GMAO",
+  "short_name": "GMAO",
+  "description": "Gestión de mantenimiento",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f4f8",
+  "theme_color": "#174a73",
+  "icons": [
+    {
+      "src": "../icono-gmao.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}
